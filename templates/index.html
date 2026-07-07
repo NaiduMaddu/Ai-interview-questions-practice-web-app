@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mock Interview</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="stage">
+    <p class="eyebrow">Interview Room</p>
+    <div class="card">
+      <h1>Practice a live mock interview</h1>
+      <p class="sub">Tell us the role you're preparing for. You'll get one minute of rapid-fire questions, then a rating on how you answered.</p>
+      <form action="{{ url_for('start') }}" method="POST">
+        <label for="role">Role you're interviewing for</label>
+        <input type="text" id="role" name="role" placeholder="e.g. Backend Developer" required autofocus>
+        <div style="height: 20px"></div>
+
+        <label>Round length</label>
+        <div class="duration-row">
+          {% for mins in durations %}
+          <div class="duration-option">
+            <input
+              type="radio"
+              id="duration-{{ mins }}"
+              name="duration"
+              value="{{ mins }}"
+              {% if mins == default_duration %}checked{% endif %}
+            >
+            <label for="duration-{{ mins }}">{{ mins }} min</label>
+          </div>
+          {% endfor %}
+        </div>
+        <div style="height: 24px"></div>
+
+        <button type="submit" class="btn-primary">Start the round</button>
+      </form>
+    </div>
+    <p class="footer-note">One question at a time. Answer honestly — the rating happens at the end.</p>
+  </div>
+</body>
+</html>

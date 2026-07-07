@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mock Interview — Results</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="stage">
+    <p class="eyebrow">Interview Room — Debrief</p>
+    <div class="card">
+      <span class="role-chip">{{ role }}</span>
+      <h1>Round complete</h1>
+      <p class="sub">Here's how the round went, plus the rating on your answers.</p>
+
+      <div class="rating-block">{{ analysis }}</div>
+
+      {% if qa %}
+      <div class="transcript">
+        <h2>Transcript ({{ qa|length }} question{{ 's' if qa|length != 1 else '' }})</h2>
+        {% for question, ans in qa.items() %}
+        <div class="qa-item">
+          <div class="qa-q">Q: {{ question }}</div>
+          <div class="qa-a">{{ ans }}</div>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <div class="actions">
+        <form action="{{ url_for('reset') }}" method="POST">
+          <button type="submit" class="btn-ghost">Start a new round</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mock Interview — Live</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="stage">
+    <p class="eyebrow">Interview Room</p>
+    <div class="card">
+      <div class="tape">
+        <span class="rec-dot"></span>
+        <span class="tape-label">REC</span>
+        <div class="tape-track">
+          <div class="tape-fill" id="tapeFill"></div>
+        </div>
+        <span class="tape-time" id="tapeTime">--:--</span>
+      </div>
+
+      <span class="role-chip">{{ role }}</span>
+      <div class="question-index">Question {{ qa_count + 1 }}</div>
+      <p class="question-text">{{ question }}</p>
+
+      <form action="{{ url_for('answer') }}" method="POST" id="answerForm">
+        <label for="answer">Your answer</label>
+        <textarea id="answer" name="answer" placeholder="Type your answer here..." required autofocus></textarea>
+        <div style="height: 20px"></div>
+        <button type="submit" class="btn-primary" id="submitBtn">Submit answer</button>
+      </form>
+    </div>
+    <p class="footer-note">The round ends automatically when the timer runs out.</p>
+  </div>
+
+  <script>
+    let secondsLeft = {{ remaining }};
+    const totalSeconds = {{ total_seconds }};
+    const fill = document.getElementById('tapeFill');
+    const timeLabel = document.getElementById('tapeTime');
+    const form = document.getElementById('answerForm');
+    const submitBtn = document.getElementById('submitBtn');
+
+    function render() {
+      const pct = Math.max(0, (secondsLeft / totalSeconds) * 100);
+      fill.style.width = pct + '%';
+      const m = Math.floor(secondsLeft / 60).toString().padStart(2, '0');
+      const s = Math.floor(secondsLeft % 60).toString().padStart(2, '0');
+      timeLabel.textContent = m + ':' + s;
+    }
+
+    render();
+
+    const tick = setInterval(() => {
+      secondsLeft -= 1;
+      if (secondsLeft <= 0) {
+        secondsLeft = 0;
+        render();
+        clearInterval(tick);
+        submitBtn.textContent = "Time's up — wrapping up...";
+        submitBtn.disabled = true;
+        form.submit();
+        return;
+      }
+      render();
+    }, 1000);
+  </script>
+</body>
+</html>
