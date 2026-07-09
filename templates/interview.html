@@ -7,6 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="https://cdn.jsdelivr.net/npm/face-api.js/dist/face-api.min.js"></script>
 </head>
 <body>
   <div class="stage">
@@ -20,6 +21,19 @@
         </div>
         <span class="tape-time" id="tapeTime">--:--</span>
       </div>
+
+      <div class="proctor-row">
+        <div class="camera-box" id="cameraBox">
+          <video id="proctorVideo" autoplay muted playsinline></video>
+          <span class="camera-dot" id="cameraDot"></span>
+        </div>
+        <div class="lives-box">
+          <span class="lives-label">Lives</span>
+          <div class="lives-hearts" id="livesHearts"></div>
+          <span class="proctor-status" id="proctorStatus">Starting camera check…</span>
+        </div>
+      </div>
+      <div class="proctor-toast" id="proctorToast"></div>
 
       <span class="role-chip">{{ role }}</span>
       <div class="question-index">Question {{ qa_count + 1 }}</div>
@@ -66,6 +80,174 @@
       }
       render();
     }, 1000);
+  </script>
+
+  <script>
+    // ---- Proctoring: camera check for unusual activity ----
+    (function () {
+      const MAX_LIVES = {{ max_lives }};
+      let lives = {{ lives }};
+      const CHECK_INTERVAL_MS = 2000;
+      const GRACE_CHECKS = 2;          // consecutive bad checks before it counts
+      const COOLDOWN_MS = 8000;        // don't double-flag the same issue back to back
+      const YAW_THRESHOLD_DEG = 28;
+      const MODEL_URL = 'https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js/weights';
+
+      const video = document.getElementById('proctorVideo');
+      const cameraDot = document.getElementById('cameraDot');
+      const statusEl = document.getElementById('proctorStatus');
+      const toastEl = document.getElementById('proctorToast');
+      const heartsEl = document.getElementById('livesHearts');
+
+      let noFaceStreak = 0;
+      let lookAwayStreak = 0;
+      let lastFlagAt = {};
+      let proctoringActive = false;
+      let detectionTimer = null;
+
+      function renderHearts() {
+        let html = '';
+        for (let i = 0; i < MAX_LIVES; i++) {
+          html += i < lives ? '❤️' : '🖤';
+        }
+        heartsEl.textContent = html;
+      }
+      renderHearts();
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        setTimeout(() => toastEl.classList.remove('show'), 3500);
+      }
+
+      function withinCooldown(type) {
+        const last = lastFlagAt[type] || 0;
+        return Date.now() - last < COOLDOWN_MS;
+      }
+
+      async function reportViolation(type, details) {
+        if (withinCooldown(type)) return;
+        lastFlagAt[type] = Date.now();
+
+        try {
+          const res = await fetch('/api/log_violation', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ type, details }),
+          });
+          const data = await res.json();
+          if (typeof data.lives === 'number') lives = data.lives;
+          renderHearts();
+
+          const label = type.replace('_', ' ').toLowerCase();
+          showToast(`Unusual activity: ${label} — ${lives} ${lives === 1 ? 'life' : 'lives'} left`);
+
+          if (data.ended) {
+            showToast('Interview ended: too many unusual activity flags.');
+            stopProctoring();
+            setTimeout(() => { window.location.href = "{{ url_for('results') }}"; }, 1200);
+          }
+        } catch (e) {
+          console.error('violation report failed', e);
+        }
+      }
+
+      function estimateYaw(landmarks) {
+        const nose = landmarks.getNose()[3];
+        const leftEye = landmarks.getLeftEye();
+        const rightEye = landmarks.getRightEye();
+        const eyeMidX = (leftEye[0].x + rightEye[3].x) / 2;
+        const eyeSpan = Math.abs(rightEye[3].x - leftEye[0].x) || 1;
+        return ((nose.x - eyeMidX) / eyeSpan) * 90;
+      }
+
+      async function checkFrame() {
+        if (video.readyState < 2) {
+          console.log('[proctor] video not ready yet, readyState=', video.readyState);
+          return;
+        }
+
+        let detections;
+        try {
+          detections = await faceapi
+            .detectAllFaces(video, new faceapi.TinyFaceDetectorOptions())
+            .withFaceLandmarks(true);
+        } catch (e) {
+          console.error('[proctor] detection error:', e);
+          return;
+        }
+
+        console.log('[proctor] faces detected:', detections.length);
+
+        if (detections.length === 0) {
+          noFaceStreak += 1;
+          lookAwayStreak = 0;
+          console.log('[proctor] noFaceStreak =', noFaceStreak);
+          if (noFaceStreak >= GRACE_CHECKS) reportViolation('NO_FACE', 'Face not visible in frame');
+          return;
+        }
+        noFaceStreak = 0;
+
+        if (detections.length > 1) {
+          reportViolation('MULTIPLE_FACES', `${detections.length} faces detected`);
+          return;
+        }
+
+        const yaw = estimateYaw(detections[0].landmarks);
+        console.log('[proctor] yaw =', yaw.toFixed(1), 'deg');
+        if (Math.abs(yaw) > YAW_THRESHOLD_DEG) {
+          lookAwayStreak += 1;
+          console.log('[proctor] lookAwayStreak =', lookAwayStreak);
+          if (lookAwayStreak >= GRACE_CHECKS) reportViolation('LOOKING_AWAY', `Head turned ~${Math.round(yaw)}°`);
+        } else {
+          lookAwayStreak = 0;
+        }
+      }
+
+      function handleVisibilityChange() {
+        if (document.hidden) reportViolation('TAB_SWITCH', 'Switched tab or window');
+      }
+
+      function stopProctoring() {
+        proctoringActive = false;
+        if (detectionTimer) clearInterval(detectionTimer);
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+        if (video.srcObject) video.srcObject.getTracks().forEach((t) => t.stop());
+        cameraDot.classList.remove('live');
+      }
+
+      async function startProctoring() {
+        if (lives <= 0) {
+          statusEl.textContent = 'Proctoring inactive';
+          return;
+        }
+        try {
+          statusEl.textContent = 'Loading detection model…';
+          await Promise.all([
+            faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+            faceapi.nets.faceLandmark68TinyNet.loadFromUri(MODEL_URL),
+          ]);
+
+          const stream = await navigator.mediaDevices.getUserMedia({ video: {} });
+          video.srcObject = stream;
+          await video.play();
+
+          proctoringActive = true;
+          cameraDot.classList.add('live');
+          statusEl.textContent = 'Monitoring active';
+          console.log('[proctor] started successfully, video size:', video.videoWidth, 'x', video.videoHeight);
+
+          document.addEventListener('visibilitychange', handleVisibilityChange);
+          detectionTimer = setInterval(checkFrame, CHECK_INTERVAL_MS);
+        } catch (err) {
+          console.warn('Proctoring disabled:', err);
+          statusEl.textContent = 'Camera unavailable — proctoring off';
+        }
+      }
+
+      startProctoring();
+      window.addEventListener('beforeunload', stopProctoring);
+    })();
   </script>
 </body>
 </html>

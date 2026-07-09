@@ -16,7 +16,26 @@
       <h1>Round complete</h1>
       <p class="sub">Here's how the round went, plus the rating on your answers.</p>
 
+      {% if ended_reason == 'proctoring' %}
+      <div class="proctor-alert">Round ended early — 5 unusual activity flags were detected during this session.</div>
+      {% endif %}
+
       <div class="rating-block">{{ analysis }}</div>
+
+      {% if violations %}
+      <div class="violation-report">
+        <h2>Proctoring report ({{ violations|length }} flagged event{{ 's' if violations|length != 1 else '' }})</h2>
+        <ul class="violation-timeline">
+          {% for v in violations %}
+          <li>
+            <span class="v-time">{{ v.time }}</span>
+            <span class="v-type">{{ v.type.replace('_', ' ').title() }}</span>
+            <span class="v-details">{{ v.details }}</span>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
 
       {% if qa %}
       <div class="transcript">

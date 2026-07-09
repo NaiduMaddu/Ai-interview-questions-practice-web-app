@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, redirect, url_for, session
+from flask import Flask, render_template, request, redirect, url_for, session, jsonify
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_ollama import ChatOllama
 from typing import TypedDict
@@ -9,6 +9,9 @@ app.secret_key = "dev-secret-key-change-me"  # replace with a real secret in pro
 
 DEFAULT_DURATION_MINUTES = 1
 ALLOWED_DURATIONS = [1, 3, 5, 10, 15]  # minutes the user can pick from
+
+MAX_LIVES = 5
+ALLOWED_VIOLATION_TYPES = {"NO_FACE", "MULTIPLE_FACES", "LOOKING_AWAY", "TAB_SWITCH"}
 
 model = ChatOllama(model="qwen3:0.6b")
 
@@ -64,6 +67,9 @@ def start():
     session['duration_minutes'] = duration
     session['end_time'] = (datetime.now() + timedelta(minutes=duration)).isoformat()
     session['current_question'] = generate_question(role)
+    session['lives'] = MAX_LIVES
+    session['violations'] = []
+    session['ended_reason'] = None
     return redirect(url_for('interview'))
 
 
@@ -71,6 +77,9 @@ def start():
 def interview():
     if 'role' not in session:
         return redirect(url_for('index'))
+
+    if session.get('lives', MAX_LIVES) <= 0:
+        return redirect(url_for('results'))
 
     end_time = datetime.fromisoformat(session['end_time'])
     if datetime.now() >= end_time:
@@ -85,6 +94,8 @@ def interview():
         remaining=remaining,
         total_seconds=duration_minutes * 60,
         qa_count=len(session.get('qa', {})),
+        lives=session.get('lives', MAX_LIVES),
+        max_lives=MAX_LIVES,
     )
 
 
@@ -109,6 +120,36 @@ def answer():
     return redirect(url_for('interview'))
 
 
+@app.route('/api/log_violation', methods=['POST'])
+def log_violation():
+    if 'role' not in session:
+        return jsonify({'error': 'no active session'}), 400
+
+    data = request.get_json(silent=True) or {}
+    v_type = data.get('type')
+    details = data.get('details', '')
+
+    if v_type not in ALLOWED_VIOLATION_TYPES:
+        return jsonify({'error': 'invalid violation type'}), 400
+
+    violations = session.get('violations', [])
+    violations.append({
+        'type': v_type,
+        'details': details,
+        'time': datetime.now().strftime('%H:%M:%S'),
+    })
+    session['violations'] = violations
+
+    lives = max(0, session.get('lives', MAX_LIVES) - 1)
+    session['lives'] = lives
+
+    ended = lives <= 0
+    if ended:
+        session['ended_reason'] = 'proctoring'
+
+    return jsonify({'lives': lives, 'ended': ended})
+
+
 @app.route('/results', methods=['GET'])
 def results():
     qa = session.get('qa', {})
@@ -118,7 +159,14 @@ def results():
         result = analysis_chain.invoke({'data': qa})
         analysis = result.content
 
-    return render_template('results.html', qa=qa, analysis=analysis, role=session.get('role'))
+    return render_template(
+        'results.html',
+        qa=qa,
+        analysis=analysis,
+        role=session.get('role'),
+        violations=session.get('violations', []),
+        ended_reason=session.get('ended_reason'),
+    )
 
 
 @app.route('/reset', methods=['POST'])

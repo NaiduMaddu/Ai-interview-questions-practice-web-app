@@ -327,3 +327,167 @@ button:active { transform: scale(0.98); }
 
 .actions form { flex: 1; }
 .actions button { width: 100%; }
+
+/* --- Proctoring: camera + lives (interview page) --- */
+.proctor-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 24px;
+  padding: 14px;
+  background: var(--panel-raised);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.camera-box {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #000;
+  border: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.camera-box video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1); /* mirror, feels natural */
+}
+
+.camera-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.camera-dot.live {
+  background: #e2564a;
+  box-shadow: 0 0 0 0 rgba(226, 86, 74, 0.6);
+  animation: pulse 1.6s ease-out infinite;
+}
+
+.lives-box {
+  flex: 1;
+  min-width: 0;
+}
+
+.lives-label {
+  display: block;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.lives-hearts {
+  font-size: 18px;
+  letter-spacing: 3px;
+  line-height: 1;
+  margin-bottom: 6px;
+}
+
+.proctor-status {
+  display: block;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.proctor-toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%) translateY(20px);
+  background: var(--panel-raised);
+  border: 1px solid var(--amber-dim);
+  color: var(--amber);
+  font-family: var(--mono);
+  font-size: 13px;
+  padding: 12px 20px;
+  border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  z-index: 100;
+  max-width: 90%;
+  text-align: center;
+}
+
+.proctor-toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* --- Proctoring report (results page) --- */
+.proctor-alert {
+  background: rgba(226, 86, 74, 0.1);
+  border: 1px solid rgba(226, 86, 74, 0.4);
+  border-left: 3px solid #e2564a;
+  border-radius: 10px;
+  padding: 14px 16px;
+  font-size: 14px;
+  color: var(--paper);
+  margin-bottom: 20px;
+}
+
+.violation-report {
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+  margin-bottom: 24px;
+}
+
+.violation-report h2 {
+  font-family: var(--display);
+  font-size: 15px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 600;
+  margin: 0 0 16px;
+}
+
+.violation-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.violation-timeline li {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+
+.violation-timeline li:last-child { border-bottom: none; }
+
+.v-time {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 60px;
+}
+
+.v-type {
+  font-weight: 600;
+  color: var(--amber);
+  min-width: 120px;
+}
+
+.v-details {
+  color: var(--paper);
+  opacity: 0.85;
+}
